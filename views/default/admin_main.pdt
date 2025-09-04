@@ -1,0 +1,635 @@
+        <?php
+        echo (isset($message) ? $message : null);
+
+////        For a live example of a widget like this see plugins/support_manager/views/default/admin_tickets.pdt
+////
+////
+////
+////        $links = [
+////            ['name' => $this->_('AdminMain.index.category_active', true) . ' <span>(' . (isset($status_count['active']) ? $this->Html->safe($status_count['active'], true) : null) . ')</span>', 'current' => ((isset($status) ? $status : null) == 'active' ? true : false), 'attributes' => ['href' => $this->base_uri . 'plugin/blestris/admin_main/index/active/', 'class' => 'ajax']],
+////        ];
+////        $link_buttons = [
+////            [
+////                'icon' => 'fas fa-plus',
+////                'name' => '',
+////                'attributes' => [
+////                    'title' => $this->_('AdminMain.index.categorylink_createticket', true),
+////                    'href' => $this->Html->safe($this->base_uri . 'plugin/blestris/admin_main/index/add/')
+////                ]
+////            ]
+////        ];
+////
+        $this->Widget->clear();
+        $this->Widget->setStyleSheet($this->view_dir . 'css/blestris.css');
+        $this->Widget->create($this->_('AdminMain.index.boxtitle', true), ['id'=>'admin_main']);
+        ?>
+
+        <div id="blestris-game">
+            <div id="blestris-game-board">
+                <canvas id="blestris-canvas" width="300" height="600"></canvas>
+                
+                <div id="blestris-start-screen">
+                    <h2><?php $this->_('AdminMain.game.title');?></h2>
+                    <div class="blestris-instructions">
+                        <p><?php $this->_('AdminMain.game.instructions');?></p>
+                    </div>
+                    <button class="blestris-btn" id="blestris-start-btn"><?php $this->_('AdminMain.game.start');?></button>
+                </div>
+                
+                <div id="blestris-game-over">
+                    <h2><?php $this->_('AdminMain.game.game_over');?></h2>
+                    <p id="blestris-final-score"></p>
+                    <button class="blestris-btn" id="blestris-restart-btn"><?php $this->_('AdminMain.game.restart');?></button>
+                </div>
+            </div>
+            
+            <div id="blestris-sidebar">
+                <div class="blestris-info-panel">
+                    <h3><?php $this->_('AdminMain.game.score');?></h3>
+                    <div class="blestris-score-item">
+                        <span class="blestris-score-label"><?php $this->_('AdminMain.game.score');?>:</span>
+                        <span class="blestris-score-value" id="blestris-score">0</span>
+                    </div>
+                    <div class="blestris-score-item">
+                        <span class="blestris-score-label"><?php $this->_('AdminMain.game.lines');?>:</span>
+                        <span class="blestris-score-value" id="blestris-lines">0</span>
+                    </div>
+                    <div class="blestris-score-item">
+                        <span class="blestris-score-label"><?php $this->_('AdminMain.game.level');?>:</span>
+                        <span class="blestris-score-value" id="blestris-level">1</span>
+                    </div>
+                </div>
+                
+                <div class="blestris-info-panel">
+                    <h3><?php $this->_('AdminMain.game.next');?></h3>
+                    <canvas id="blestris-next-canvas" width="120" height="120"></canvas>
+                </div>
+                
+                <div class="blestris-controls">
+                    <h3><?php $this->_('AdminMain.game.controls');?></h3>
+                    <div class="blestris-control-item">
+                        <span><?php $this->_('AdminMain.game.move');?>:</span>
+                        <span><span class="blestris-key">←</span> <span class="blestris-key">→</span></span>
+                    </div>
+                    <div class="blestris-control-item">
+                        <span><?php $this->_('AdminMain.game.rotate');?>:</span>
+                        <span><span class="blestris-key">↑</span></span>
+                    </div>
+                    <div class="blestris-control-item">
+                        <span><?php $this->_('AdminMain.game.drop');?>:</span>
+                        <span><span class="blestris-key">↓</span></span>
+                    </div>
+                    <div class="blestris-control-item">
+                        <span><?php $this->_('AdminMain.game.pause');?>:</span>
+                        <span><span class="blestris-key">P</span></span>
+                    </div>
+                    <div class="blestris-control-item">
+                        <span><?php $this->_('AdminMain.game.hard_drop');?>:</span>
+                        <span><span class="blestris-key">Space</span></span>
+                    </div>
+                </div>
+                
+                <div class="blestris-buttons">
+                    <button class="blestris-btn" id="blestris-pause-btn"><?php $this->_('AdminMain.game.pause');?></button>
+                    <button class="blestris-btn" id="blestris-new-game-btn"><?php $this->_('AdminMain.game.new_game');?></button>
+                </div>
+            </div>
+        </div>
+
+        <script>
+        class Blestris {
+            constructor() {
+                this.canvas = document.getElementById('blestris-canvas');
+                if (!this.canvas) {
+                    return;
+                }
+                
+                this.ctx = this.canvas.getContext('2d');
+                this.nextCanvas = document.getElementById('blestris-next-canvas');
+                if (!this.nextCanvas) {
+                    return;
+                }
+                
+                this.nextCtx = this.nextCanvas.getContext('2d');
+                
+                this.BOARD_WIDTH = 10;
+                this.BOARD_HEIGHT = 20;
+                this.BLOCK_SIZE = 30;
+                
+                this.board = [];
+                this.currentPiece = null;
+                this.nextPiece = null;
+                this.score = 0;
+                this.lines = 0;
+                this.level = 1;
+                this.gameRunning = false;
+                this.gamePaused = false;
+                this.fallTime = 0;
+                this.fallSpeed = 500;
+                this.animationFrame = null;
+                
+                this.colors = {
+                    'I': '#00f5ff',
+                    'O': '#ffff00', 
+                    'T': '#a000f0',
+                    'S': '#00ff00',
+                    'Z': '#ff0000',
+                    'J': '#0000ff',
+                    'L': '#ff8000'
+                };
+                
+                this.pieces = {
+                    'I': [
+                        [1, 1, 1, 1]
+                    ],
+                    'O': [
+                        [1, 1],
+                        [1, 1]
+                    ],
+                    'T': [
+                        [0, 1, 0],
+                        [1, 1, 1]
+                    ],
+                    'S': [
+                        [0, 1, 1],
+                        [1, 1, 0]
+                    ],
+                    'Z': [
+                        [1, 1, 0],
+                        [0, 1, 1]
+                    ],
+                    'J': [
+                        [1, 0, 0],
+                        [1, 1, 1]
+                    ],
+                    'L': [
+                        [0, 0, 1],
+                        [1, 1, 1]
+                    ]
+                };
+                
+                this.pieceTypes = Object.keys(this.pieces);
+                
+                this.init();
+            }
+            
+            init() {
+                this.initBoard();
+                this.bindEvents();
+                this.showStartScreen();
+            }
+            
+            initBoard() {
+                this.board = Array(this.BOARD_HEIGHT).fill().map(() => Array(this.BOARD_WIDTH).fill(0));
+            }
+            
+            bindEvents() {
+                const startBtn = document.getElementById('blestris-start-btn');
+                const restartBtn = document.getElementById('blestris-restart-btn');
+                const pauseBtn = document.getElementById('blestris-pause-btn');
+                const newGameBtn = document.getElementById('blestris-new-game-btn');
+                
+                if (startBtn) {
+                    startBtn.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        this.startGame();
+                    });
+                }
+                
+                if (restartBtn) {
+                    restartBtn.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        this.startGame();
+                    });
+                }
+                
+                if (pauseBtn) {
+                    pauseBtn.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        this.togglePause();
+                    });
+                }
+                
+                if (newGameBtn) {
+                    newGameBtn.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        this.startGame();
+                    });
+                }
+                
+                document.addEventListener('keydown', (e) => this.handleKeyPress(e));
+                
+                if (this.canvas) {
+                    this.canvas.setAttribute('tabindex', '0');
+                    this.canvas.focus();
+                }
+            }
+            
+            showStartScreen() {
+                document.getElementById('blestris-start-screen').style.display = 'block';
+                document.getElementById('blestris-game-over').style.display = 'none';
+            }
+            
+            hideScreens() {
+                document.getElementById('blestris-start-screen').style.display = 'none';
+                document.getElementById('blestris-game-over').style.display = 'none';
+            }
+            
+            startGame() {
+                this.hideScreens();
+                this.initBoard();
+                this.score = 0;
+                this.lines = 0;
+                this.level = 1;
+                this.gameRunning = true;
+                this.gamePaused = false;
+                this.fallTime = 0;
+                this.fallSpeed = 500;
+                
+                this.currentPiece = this.createPiece();
+                this.nextPiece = this.createPiece();
+                
+                this.updateScore();
+                this.gameLoop();
+                this.draw();
+            }
+            
+            createPiece() {
+                const type = this.pieceTypes[Math.floor(Math.random() * this.pieceTypes.length)];
+                const piece = {
+                    type: type,
+                    shape: JSON.parse(JSON.stringify(this.pieces[type])),
+                    x: Math.floor(this.BOARD_WIDTH / 2) - Math.floor(this.pieces[type][0].length / 2),
+                    y: -1  // Start above the visible area
+                };
+                
+                // For taller pieces, start even higher
+                if (type === 'I') {
+                    piece.y = -1;
+                } else if (piece.shape.length > 1) {
+                    piece.y = -Math.max(1, piece.shape.length - 1);
+                }
+                
+                return piece;
+            }
+            
+            gameLoop() {
+                if (!this.gameRunning || this.gamePaused) {
+                    this.animationFrame = null;
+                    return;
+                }
+                
+                const now = Date.now();
+                const deltaTime = now - (this.lastTime || now);
+                this.lastTime = now;
+                
+                this.fallTime += deltaTime;
+                
+                if (this.fallTime >= this.fallSpeed) {
+                    this.movePieceDown();
+                    this.fallTime = 0;
+                }
+                
+                this.draw();
+                
+                if (this.gameRunning && !this.gamePaused) {
+                    this.animationFrame = requestAnimationFrame(() => this.gameLoop());
+                }
+            }
+            
+            movePieceDown() {
+                if (this.canMovePiece(this.currentPiece, 0, 1)) {
+                    this.currentPiece.y++;
+                } else {
+                    this.placePiece();
+                    this.clearLines();
+                    this.currentPiece = this.nextPiece;
+                    this.nextPiece = this.createPiece();
+                    
+                    // Move the piece down to its lowest possible starting position
+                    while (this.currentPiece.y < 0 && this.canMovePiece(this.currentPiece, 0, 1)) {
+                        this.currentPiece.y++;
+                    }
+                    
+                    // Game over ONLY if the new piece overlaps with existing blocks at its spawn position
+                    if (!this.canMovePiece(this.currentPiece, 0, 0)) {
+                        this.gameOver();
+                    }
+                }
+            }
+            
+            canMovePiece(piece, dx, dy) {
+                const newX = piece.x + dx;
+                const newY = piece.y + dy;
+                
+                for (let y = 0; y < piece.shape.length; y++) {
+                    for (let x = 0; x < piece.shape[y].length; x++) {
+                        if (piece.shape[y][x]) {
+                            const boardX = newX + x;
+                            const boardY = newY + y;
+                            
+                            // Check bounds
+                            if (boardX < 0 || boardX >= this.BOARD_WIDTH || boardY >= this.BOARD_HEIGHT) {
+                                return false;
+                            }
+                            
+                            // Check collision with existing blocks (only if on the board)
+                            if (boardY >= 0 && this.board[boardY][boardX] !== 0) {
+                                return false;
+                            }
+                        }
+                    }
+                }
+                return true;
+            }
+            
+            placePiece() {
+                for (let y = 0; y < this.currentPiece.shape.length; y++) {
+                    for (let x = 0; x < this.currentPiece.shape[y].length; x++) {
+                        if (this.currentPiece.shape[y][x]) {
+                            const boardY = this.currentPiece.y + y;
+                            const boardX = this.currentPiece.x + x;
+                            
+                            if (boardY >= 0) {
+                                this.board[boardY][boardX] = this.currentPiece.type;
+                            }
+                        }
+                    }
+                }
+            }
+            
+            clearLines() {
+                let linesCleared = 0;
+                
+                for (let y = this.BOARD_HEIGHT - 1; y >= 0; y--) {
+                    if (this.board[y].every(cell => cell !== 0)) {
+                        this.board.splice(y, 1);
+                        this.board.unshift(Array(this.BOARD_WIDTH).fill(0));
+                        linesCleared++;
+                        y++;
+                    }
+                }
+                
+                if (linesCleared > 0) {
+                    this.lines += linesCleared;
+                    this.score += [0, 100, 300, 500, 800][linesCleared] * this.level;
+                    this.level = Math.floor(this.lines / 10) + 1;
+                    this.fallSpeed = Math.max(50, 500 - (this.level - 1) * 50);
+                    this.updateScore();
+                }
+            }
+            
+            rotatePiece() {
+                const rotated = this.currentPiece.shape[0].map((_, i) => 
+                    this.currentPiece.shape.map(row => row[i]).reverse()
+                );
+                
+                const originalShape = this.currentPiece.shape;
+                this.currentPiece.shape = rotated;
+                
+                if (!this.canMovePiece(this.currentPiece, 0, 0)) {
+                    let wallKick = false;
+                    
+                    for (let dx of [-1, 1, -2, 2]) {
+                        if (this.canMovePiece(this.currentPiece, dx, 0)) {
+                            this.currentPiece.x += dx;
+                            wallKick = true;
+                            break;
+                        }
+                    }
+                    
+                    if (!wallKick) {
+                        this.currentPiece.shape = originalShape;
+                    }
+                }
+            }
+            
+            hardDrop() {
+                while (this.canMovePiece(this.currentPiece, 0, 1)) {
+                    this.currentPiece.y++;
+                }
+                this.movePieceDown();
+            }
+            
+            handleKeyPress(e) {
+                if (!this.gameRunning || this.gamePaused) {
+                    if (e.code === 'KeyP' && this.gameRunning) {
+                        this.togglePause();
+                    }
+                    return;
+                }
+                
+                switch (e.code) {
+                    case 'ArrowLeft':
+                        e.preventDefault();
+                        if (this.canMovePiece(this.currentPiece, -1, 0)) {
+                            this.currentPiece.x--;
+                        }
+                        break;
+                    case 'ArrowRight':
+                        e.preventDefault();
+                        if (this.canMovePiece(this.currentPiece, 1, 0)) {
+                            this.currentPiece.x++;
+                        }
+                        break;
+                    case 'ArrowDown':
+                        e.preventDefault();
+                        if (this.canMovePiece(this.currentPiece, 0, 1)) {
+                            this.currentPiece.y++;
+                            this.score += 1;
+                            this.updateScore();
+                        }
+                        break;
+                    case 'ArrowUp':
+                        e.preventDefault();
+                        this.rotatePiece();
+                        break;
+                    case 'Space':
+                        e.preventDefault();
+                        this.hardDrop();
+                        break;
+                    case 'KeyP':
+                        e.preventDefault();
+                        this.togglePause();
+                        break;
+                }
+            }
+            
+            togglePause() {
+                if (!this.gameRunning) return;
+                
+                this.gamePaused = !this.gamePaused;
+                
+                if (this.gamePaused) {
+                    document.getElementById('blestris-pause-btn').textContent = 'Resume';
+                    if (this.animationFrame) {
+                        cancelAnimationFrame(this.animationFrame);
+                        this.animationFrame = null;
+                    }
+                } else {
+                    document.getElementById('blestris-pause-btn').textContent = 'Pause';
+                    this.gameLoop();
+                }
+            }
+            
+            gameOver() {
+                // Capture the final score before stopping the game
+                const finalScore = this.score;
+                
+                // Ensure the game is completely stopped
+                this.gameRunning = false;
+                this.gamePaused = false;
+                
+                // Clear any pending animation frames
+                if (this.animationFrame) {
+                    cancelAnimationFrame(this.animationFrame);
+                }
+                
+                // Display the final score
+                document.getElementById('blestris-final-score').textContent = 'Final Score: ' + finalScore;
+                document.getElementById('blestris-game-over').style.display = 'block';
+                document.getElementById('blestris-pause-btn').textContent = 'Pause';
+            }
+            
+            updateScore() {
+                document.getElementById('blestris-score').textContent = this.score;
+                document.getElementById('blestris-lines').textContent = this.lines;
+                document.getElementById('blestris-level').textContent = this.level;
+            }
+            
+            draw() {
+                this.ctx.fillStyle = '#0e1946';
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                this.drawBoard();
+                if (this.currentPiece) {
+                    this.drawPiece(this.currentPiece, this.ctx);
+                }
+                this.drawGrid();
+                
+                if (this.nextPiece) {
+                    this.drawNextPiece();
+                }
+                
+                if (this.gamePaused) {
+                    this.drawPauseOverlay();
+                }
+            }
+            
+            drawBoard() {
+                for (let y = 0; y < this.BOARD_HEIGHT; y++) {
+                    for (let x = 0; x < this.BOARD_WIDTH; x++) {
+                        if (this.board[y][x]) {
+                            this.ctx.fillStyle = this.colors[this.board[y][x]];
+                            this.ctx.fillRect(x * this.BLOCK_SIZE, y * this.BLOCK_SIZE, 
+                                            this.BLOCK_SIZE - 1, this.BLOCK_SIZE - 1);
+                            
+                            this.ctx.strokeStyle = '#fff';
+                            this.ctx.lineWidth = 1;
+                            this.ctx.strokeRect(x * this.BLOCK_SIZE, y * this.BLOCK_SIZE, 
+                                              this.BLOCK_SIZE - 1, this.BLOCK_SIZE - 1);
+                        }
+                    }
+                }
+            }
+            
+            drawPiece(piece, context, offsetX = 0, offsetY = 0) {
+                context.fillStyle = this.colors[piece.type];
+                
+                for (let y = 0; y < piece.shape.length; y++) {
+                    for (let x = 0; x < piece.shape[y].length; x++) {
+                        if (piece.shape[y][x]) {
+                            const drawX = (piece.x + x + offsetX) * this.BLOCK_SIZE;
+                            const drawY = (piece.y + y + offsetY) * this.BLOCK_SIZE;
+                            
+                            context.fillRect(drawX, drawY, this.BLOCK_SIZE - 1, this.BLOCK_SIZE - 1);
+                            
+                            context.strokeStyle = '#fff';
+                            context.lineWidth = 1;
+                            context.strokeRect(drawX, drawY, this.BLOCK_SIZE - 1, this.BLOCK_SIZE - 1);
+                        }
+                    }
+                }
+            }
+            
+            drawGrid() {
+                this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+                this.ctx.lineWidth = 1;
+                
+                for (let x = 0; x <= this.BOARD_WIDTH; x++) {
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(x * this.BLOCK_SIZE, 0);
+                    this.ctx.lineTo(x * this.BLOCK_SIZE, this.canvas.height);
+                    this.ctx.stroke();
+                }
+                
+                for (let y = 0; y <= this.BOARD_HEIGHT; y++) {
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(0, y * this.BLOCK_SIZE);
+                    this.ctx.lineTo(this.canvas.width, y * this.BLOCK_SIZE);
+                    this.ctx.stroke();
+                }
+            }
+            
+            drawNextPiece() {
+                this.nextCtx.fillStyle = '#0e1946';
+                this.nextCtx.fillRect(0, 0, this.nextCanvas.width, this.nextCanvas.height);
+                
+                const blockSize = 20;
+                const centerX = (this.nextCanvas.width - this.nextPiece.shape[0].length * blockSize) / 2;
+                const centerY = (this.nextCanvas.height - this.nextPiece.shape.length * blockSize) / 2;
+                
+                this.nextCtx.fillStyle = this.colors[this.nextPiece.type];
+                
+                for (let y = 0; y < this.nextPiece.shape.length; y++) {
+                    for (let x = 0; x < this.nextPiece.shape[y].length; x++) {
+                        if (this.nextPiece.shape[y][x]) {
+                            const drawX = centerX + x * blockSize;
+                            const drawY = centerY + y * blockSize;
+                            
+                            this.nextCtx.fillRect(drawX, drawY, blockSize - 1, blockSize - 1);
+                            
+                            this.nextCtx.strokeStyle = '#fff';
+                            this.nextCtx.lineWidth = 1;
+                            this.nextCtx.strokeRect(drawX, drawY, blockSize - 1, blockSize - 1);
+                        }
+                    }
+                }
+            }
+            
+            drawPauseOverlay() {
+                this.ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                this.ctx.fillStyle = '#fff';
+                this.ctx.font = 'bold 24px monospace';
+                this.ctx.textAlign = 'center';
+                this.ctx.fillText('PAUSED', this.canvas.width / 2, this.canvas.height / 2);
+                
+                this.ctx.font = '14px monospace';
+                this.ctx.fillText('Press P to resume', this.canvas.width / 2, this.canvas.height / 2 + 30);
+            }
+        }
+
+        // Prevent multiple game instances
+        if (!window.blestrisGame) {
+            function initBlestris() {
+                if (window.blestrisGame) return;
+                
+                try {
+                    window.blestrisGame = new Blestris();
+                } catch (error) {
+                    console.error('Error initializing Blestris:', error);
+                }
+            }
+            
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', initBlestris);
+            } else {
+                initBlestris();
+            }
+        }
+        </script>
+
+        <?php
+        $this->Widget->end();
