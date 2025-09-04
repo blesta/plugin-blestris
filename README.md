@@ -24,5 +24,7 @@ your Blesta installation path.
 
 4. Find the Blestris plugin and click the "Install" button to install it
 
-5. You're done!
+5. Visit the Dashboard and click "Manage Widgets". Drag Blestris from the right to the left to add it to your Dashboard.
+
+6. You're done!
 
